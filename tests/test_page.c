@@ -114,6 +114,15 @@ static void clear(void) {
     memset(last_text, 0, sizeof last_text);
 }
 
+/* Did the page draw this text? Only the first eight texts are kept. */
+static int shows(const char *s) {
+    int i;
+    for (i = 0; i < text_count && i < 8; i++)
+        if (strcmp(last_text[i], s) == 0)
+            return 1;
+    return 0;
+}
+
 /* Picture bands: a picture may only use its row's band, and text only its label band. */
 static int bad_band(void) {
     int x, y;
@@ -218,23 +227,35 @@ int main(void) {
                 CHECK(outside == 0 && !bad_band(), "model %d knob %d value %d", m, k, p[k - 1]);
             }
 
-    /* HITS 64 with STEP 16: the ring shows 16 cells and the count is 16, not 64 */
-    clear();
-    fixture(&st, MU_EUCL, 0, 16, 1);
-    st.recipe.p[MU_EUCL][0] = 16;
-    st.recipe.p[MU_EUCL][1] = 64;
+    /* HITS shows the parameter as it plays: capped at the loop, ghosts not counted */
     {
-        struct mu_key key = {60, 60, 0, 16};
-        take_preview(&st, &key, 0);
-    }
-    st.value[2] = 64;
-    mu_page_draw(&CANVAS, &st);
-    CHECK(st.preview.cells == 16, "the ring has %u cells", st.preview.cells);
-    {
-        uint32_t i, shown = 0;
-        for (i = 0; i < st.preview.cells; i++)
-            shown += st.preview.gates >> i & 1u;
-        CHECK(shown == 16, "HITS 64/16 shows %u", shown);
+        static const struct {
+            uint8_t step, hits, fill, track_len;
+            const char *shown;
+        } cases[] = {
+            {32, 12, 0, 64, "12"},  /* STEP past one page: the old count showed 6 */
+            {16, 5, 40, 64, "5"},   /* FILL's ghost gates are not hits */
+            {16, 64, 0, 16, "16"},  /* HITS above STEP is heard and shown as STEP */
+            {8, 12, 0, 64, "8"},    /* and so is a STEP below the stored HITS */
+        };
+        for (uint32_t c = 0; c < sizeof cases / sizeof cases[0]; c++) {
+            struct mu_key key = {60, 60, 0, cases[c].track_len};
+            clear();
+            fixture(&st, MU_EUCL, 0, cases[c].track_len, 4);
+            st.recipe.p[MU_EUCL][0] = cases[c].step;
+            st.recipe.p[MU_EUCL][1] = cases[c].hits;
+            st.recipe.p[MU_EUCL][5] = cases[c].fill;
+            st.value[1] = cases[c].step;
+            st.value[2] = cases[c].hits;
+            st.value[6] = cases[c].fill;
+            take_preview(&st, &key, 0);
+            mu_page_draw(&CANVAS, &st);
+            CHECK(shows(cases[c].shown), "STEP %u HITS %u FILL %u does not show %s",
+                  cases[c].step, cases[c].hits, cases[c].fill, cases[c].shown);
+            CHECK(st.preview.cells == (st.preview.len < 16 ? st.preview.len : 16),
+                  "STEP %u HITS %u: the ring has %u cells", cases[c].step, cases[c].hits,
+                  st.preview.cells);
+        }
     }
 
     /* the trig keys are the loop's own steps on the visible page */
