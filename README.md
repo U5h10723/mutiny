@@ -56,7 +56,8 @@ Version 0.3.0, experimental.
 - **Hardware:** upstream 0.2.1 was tested for about an hour on a Digitone mk1 running OS 1.44:
   the three models, page commits and undo, project save and reload, pattern switches and four
   tracks generating at once. The MIDI track support added in 0.3.0 has so far only run in the host
-  test suite; it has not been on a unit. Treat the first flash as a test, not a performance.
+  test suite; it has not been on a unit. Treat the first flash as a test, not a performance;
+  [TESTING.md](TESTING.md) is the checklist to work through.
 - **Software:** the host test suite (C under AddressSanitizer and UndefinedBehaviorSanitizer, plus
   an engine equivalence test) runs in CI. The mod builds and passes Elekloader's lint against the
   stock OS 1.44 file, core-dn1 4.1 and seq-events 0.1. I also ran it in the
