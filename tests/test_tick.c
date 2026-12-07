@@ -203,11 +203,11 @@ int main(void) {
     fresh();
     select_all(MU_EUCL, MU_TURI, MU_TB3P, MU_EUCL);
     for (t = 0; t < TRACKS; t++)
-        dirty[t] = 1;
+        dirty[t] = t < MU_TICK_AUDIO_TRACKS; /* only these four generate here */
     clear_calls();
     r = run_batch(0);
     CHECK(r == 0xfu, "four dirty tracks must rearm all four, got %#x", r);
-    for (t = 0; t < TRACKS; t++) {
+    for (t = 0; t < MU_TICK_AUDIO_TRACKS; t++) {
         CHECK(dev_calls[t] == 1, "T%u observed %u times, expected 1", t + 1, dev_calls[t]);
         CHECK(dirty[t] == 0, "T%u stayed dirty after a successful render", t + 1);
         CHECK(published(t), "T%u has no complete published generation", t + 1);
@@ -395,9 +395,30 @@ int main(void) {
     dev_kit = 0;
     clear_calls();
     run_batch(0);
-    for (t = 0; t < TRACKS; t++)
+    for (t = 0; t < MU_TICK_AUDIO_TRACKS; t++)
         CHECK(published(t), "T%u lost its generation when the kit disappeared", t + 1);
     dev_kit = 1;
+
+    /* A MIDI track generates and publishes like a synth track; with no sound, an accent stays the
+     * velocity and a slide has neither a lock nor a held LEN. */
+    fresh();
+    mu_rt_select_model(&rt.t[4], MU_EUCL);
+    dirty[4] = 1;
+    clear_calls();
+    r = run_batch(4);
+    CHECK((r & (1u << 4)) != 0, "a MIDI track was not rearmed");
+    CHECK(dev_calls[4] == 1, "a MIDI track was observed %u times", dev_calls[4]);
+    CHECK(mu_tick_observed(&tick, 4), "a MIDI track's observation was not kept");
+    CHECK(mu_tick_track_len(&tick, 4) == 16, "a MIDI track's length");
+    CHECK(published(4), "a MIDI track has no published generation");
+    {
+        const struct mu_snapshot *s = &pb.buf[4][pb.cur[4]];
+        for (t = 0; t < MU_STEPS; t++) {
+            CHECK(s->step[t].nlock == 0, "MIDI step %u has %u lock(s)", t, s->step[t].nlock);
+            CHECK(s->step[t].hold == 0, "MIDI step %u holds a LEN", t);
+        }
+    }
+    CHECK(record_matches_runtime(), "the MIDI recipe was not written");
 
     /* The page picture is prepared by the tick, reused across animation */
     {

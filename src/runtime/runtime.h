@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* MUTINY track sessions: the firmware-independent state machine of one synth track.
+/* MUTINY track sessions: the firmware-independent state machine of one track.
  *
  * A session owns a retained recipe (the model and its controls, source and seed), the source the
  * track plays from (native trigs or the generator), whether generated output is an uncommitted
@@ -13,7 +13,8 @@
 #include "../engine/engine.h"
 #include <stdint.h>
 
-#define MU_RT_TRACKS 4
+#define MU_RT_TRACKS 8       /* 0-3 the synth tracks, 4-7 the MIDI tracks */
+#define MU_RT_AUDIO_TRACKS 4 /* the synth tracks: the ones with a sound and locks */
 
 enum mu_play_source { MU_PLAY_NATIVE = 0, MU_PLAY_GENERATED = 1 };
 

@@ -18,15 +18,19 @@ static int failures;
 
 /* Wire layout is an external contract, independent of C struct padding. */
 enum {
-    RECORD_BYTES = 116,
+    RECORD_BYTES = 220,
+    LEGACY_BYTES = 116,
+    LEGACY_TRACKS = 4,
     HEADER_BYTES = 4,
     TRACK_BYTES = 26,
     CONTROL_OFFSET = 1,
     SEED_OFFSET = 22,
     ACID_OFFSET = 23,
     PLAY_OFFSET = 25,
-    CRC_OFFSET = 108,
-    FOOTER_OFFSET = 112
+    CRC_OFFSET = 212,
+    FOOTER_OFFSET = 216,
+    LEGACY_CRC_OFFSET = 108,
+    LEGACY_FOOTER_OFFSET = 112
 };
 
 /* Independent CRC-32/ISO-HDLC implementation used to construct hostile but correctly sealed input.
@@ -41,13 +45,15 @@ static uint32_t test_crc32(const uint8_t *bytes, uint32_t n) {
     return crc ^ UINT32_C(0xffffffff);
 }
 
-static void seal(uint8_t *bytes) {
-    uint32_t crc = test_crc32(bytes, CRC_OFFSET);
-    bytes[CRC_OFFSET] = (uint8_t)(crc >> 24);
-    bytes[CRC_OFFSET + 1] = (uint8_t)(crc >> 16);
-    bytes[CRC_OFFSET + 2] = (uint8_t)(crc >> 8);
-    bytes[CRC_OFFSET + 3] = (uint8_t)crc;
+static void seal_at(uint8_t *bytes, uint32_t crc_offset) {
+    uint32_t crc = test_crc32(bytes, crc_offset);
+    bytes[crc_offset] = (uint8_t)(crc >> 24);
+    bytes[crc_offset + 1] = (uint8_t)(crc >> 16);
+    bytes[crc_offset + 2] = (uint8_t)(crc >> 8);
+    bytes[crc_offset + 3] = (uint8_t)crc;
 }
+
+static void seal(uint8_t *bytes) { seal_at(bytes, CRC_OFFSET); }
 
 static int all_off_native(const struct mu_rt *rt) {
     for (uint32_t i = 0; i < MU_STORE_TRACKS; i++)
@@ -93,11 +99,11 @@ int main(void) {
     struct mu_step before[MU_STEPS], after[MU_STEPS];
 
     CHECK(sizeof store == RECORD_BYTES && MU_STORE_BYTES == RECORD_BYTES,
-          "record is not the specified 116 bytes");
-    CHECK(MU_STORE_BYTES <= 136, "record %u exceeds digitables coexistence budget", MU_STORE_BYTES);
+          "record is not the specified 220 bytes");
     CHECK((MU_STORE_BYTES & 3u) == 0, "core descriptor size is not a multiple of four");
-    CHECK(4 + 8 + 320 + 8 + MU_STORE_BYTES + 4 <= 480,
-          "record and digitables do not fit the project gap");
+    /* Eight tracks take the project gap on their own; the 320-byte record a second mod such as
+     * digitables keeps there no longer fits beside them. */
+    CHECK(4 + 8 + MU_STORE_BYTES + 4 <= 480, "record does not fit the project gap");
     CHECK(test_crc32((const uint8_t *)"123456789", 9) == UINT32_C(0xcbf43926),
           "test CRC reference vector failed");
 
@@ -136,7 +142,7 @@ int main(void) {
               "saving changed the live runtime");
     }
     CHECK(mu_store_valid(&store), "saved record is invalid");
-    CHECK(store.bytes[0] == 1 && memcmp(store.bytes + FOOTER_OFFSET, "MUT2", 4) == 0,
+    CHECK(store.bytes[0] == 2 && memcmp(store.bytes + FOOTER_OFFSET, "MUT2", 4) == 0,
           "saved header or terminal marker differs");
     CHECK(test_crc32(store.bytes, CRC_OFFSET) ==
               ((uint32_t)store.bytes[CRC_OFFSET] << 24 |
@@ -167,6 +173,35 @@ int main(void) {
           "committed playback or transient undo restored incorrectly");
     mu_render(&loaded.t[2].recipe, &key, after);
     CHECK(steps_equal(before, after), "TB3P output changed for same seed, controls and context");
+
+    /* A version-1 record holds four synth tracks: it loads, defaults the MIDI tracks and is
+     * rewritten as version 2 on the next save. The core hands a short record over padded. */
+    {
+        uint8_t legacy[LEGACY_BYTES];
+        struct mu_rt v1;
+        struct mu_store padded;
+        memset(legacy, 0, sizeof legacy);
+        memcpy(legacy, store.bytes, LEGACY_CRC_OFFSET);
+        legacy[0] = MU_STORE_VER_LEGACY;
+        memcpy(legacy + LEGACY_FOOTER_OFFSET, "MUT2", 4);
+        seal_at(legacy, LEGACY_CRC_OFFSET);
+        make_nondefault(&v1);
+        CHECK(mu_store_decode(&v1, legacy, sizeof legacy) == 1, "version-1 record rejected");
+        for (uint32_t t = 0; t < LEGACY_TRACKS; t++)
+            CHECK(v1.t[t].recipe.model == original.t[t].recipe.model,
+                  "version-1 track %u changed", t);
+        for (uint32_t t = LEGACY_TRACKS; t < MU_STORE_TRACKS; t++)
+            CHECK(v1.t[t].recipe.model == MU_OFF && v1.t[t].play == MU_PLAY_NATIVE,
+                  "version-1 load did not default MIDI track %u", t);
+        memset(&padded, 0, sizeof padded);
+        memcpy(padded.bytes, legacy, sizeof legacy);
+        make_nondefault(&v1);
+        CHECK(mu_store_decode(&v1, padded.bytes, MU_STORE_BYTES) == 1,
+              "version-1 record padded by the core rejected");
+        CHECK(v1.t[LEGACY_TRACKS].recipe.model == MU_OFF, "padded version-1 load kept a MIDI model");
+        CHECK(mu_store_matches(&padded, &original) == 0,
+              "a version-1 record would suppress the upgrade save");
+    }
 
     /* Cover seed extremes, density, slide, accent and different keys through the wire format. */
     for (uint32_t trial = 0; trial < 256; trial++) {
@@ -211,7 +246,7 @@ int main(void) {
     }
 
     memcpy(bad, store.bytes, sizeof bad);
-    bad[0] = 2;
+    bad[0] = 3;
     seal(bad);
     reject(bad, sizeof bad, "unknown version");
     memcpy(bad, store.bytes, sizeof bad);

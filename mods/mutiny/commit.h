@@ -75,16 +75,18 @@ int32_t mu_held_len(int32_t len);
 
 /* Build the intended image from the prior bytes and one generation: a written step gets its note,
  * velocity and condition and only the generation's own locks; a rest clears its note trig and keeps
- * its locks; other steps and tracks are untouched. The caller reads the whole image back. */
+ * its locks; other steps and tracks are untouched. audio: the track has the held-step LEN and lock
+ * area MUTINY's offsets describe (the synth tracks); a MIDI track's image leaves LEN and locks as
+ * they are. The caller reads the whole image back. */
 void mu_commit_plan(struct mu_native *plan, const struct mu_native *prior,
-                    const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len,
+                    const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len, int audio,
                     struct mu_len_memo *memo);
 
 /* Capture the prior bytes and build the plan outside the writer. -> 1, or 0 when the pattern
  * identity cannot be read. */
 int mu_commit_prepare(const struct mu_device *dev, struct mu_commit *c,
                       const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len,
-                      struct mu_native *plan, struct mu_len_memo *memo);
+                      int audio, struct mu_native *plan, struct mu_len_memo *memo);
 
 /* Write the plan, read every byte back, and keep the prior image only when both the write and the
  * readback succeeded and the identity did not change. -> 1 success; 0 refusal or failure (the prior

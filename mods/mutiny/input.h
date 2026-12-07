@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* MUTINY input: which key gesture belongs to the page, and what it means. Stock combinations keep
- * their meaning (FUNC+YES/NO, held trig + YES, encoder+NO, MIDI tracks); TRIG opens the page from
- * the stock page and the next TRIG returns it. Encoder fractions are per track and model. */
+ * their meaning (FUNC+YES/NO, held trig + YES, encoder+NO); TRIG opens the page from the stock page
+ * and the next TRIG returns it, on a synth track or a MIDI track. Encoder fractions are per track
+ * and model. */
 #ifndef MUTINY_INPUT_H
 #define MUTINY_INPUT_H
 
 #include "../../src/engine/engine.h"
+#include "../../src/runtime/runtime.h"
 #include <stdint.h>
 
 #define MU_KEY_FUNC 1
@@ -71,9 +73,12 @@ struct mu_input {
 void mu_in_init(struct mu_input *in);
 
 /* Apply one key event. page_open: the page is showing; page_track: its track (updated by a track
- * key). synth_ctx: a MIDI track never opens the page. -> MU_ACT_* bits. */
+ * key). midi_page: the bank its track keys pick, 0 the synth tracks and 1 the MIDI tracks; the
+ * stock keeps an ordinary track key in the bank it is in, and MIDI switches banks and closes the
+ * page.
+ * -> MU_ACT_* bits. */
 uint32_t mu_in_key(struct mu_input *in, uint32_t key, uint32_t flags, uint8_t page_open,
-                   uint8_t *page_track, uint8_t synth_ctx, uint8_t generated);
+                   uint8_t *page_track, uint8_t midi_page, uint8_t generated);
 
 /* The page's 30 Hz tick: advances H's hold timer against the model H began on.
  * -> MU_ACT_HOLD once when a hold begins. */

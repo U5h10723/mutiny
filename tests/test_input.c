@@ -18,8 +18,9 @@ static int failures;
 static struct mu_input in;
 static uint8_t track;
 
+/* synth: the page is on a synth track (as the tests below read it); 0 selects the MIDI bank. */
 static uint32_t key(uint32_t k, uint32_t flags, int open, uint8_t generated, uint8_t synth) {
-    return mu_in_key(&in, k, flags, (uint8_t)open, &track, synth, generated);
+    return mu_in_key(&in, k, flags, (uint8_t)open, &track, (uint8_t)!synth, generated);
 }
 
 int main(void) {
@@ -33,9 +34,19 @@ int main(void) {
     a = key(MU_KEY_TRIGPAGE, MU_FLAG_PRESS, 1, 1, 1);
     CHECK((a & MU_ACT_CLOSE_PASS) && !(a & MU_ACT_TAKE), "TRIG on the page did not hand it back");
 
-    /* a MIDI context never opens a synth page */
+    /* a MIDI track opens the page too: the generator runs on tracks 4-7 as well */
     a = key(MU_KEY_TRIGPAGE, MU_FLAG_PRESS, 0, 1, 0);
-    CHECK(a == MU_ACT_PASS, "a MIDI track opened the page");
+    CHECK((a & MU_ACT_OPEN) && (a & MU_ACT_TAKE), "a MIDI track did not open the page");
+
+    /* an ordinary track key picks within the bank the page is in; a synth page never becomes M1 */
+    mu_in_init(&in);
+    track = 3;
+    key(MU_KEY_T1 + 1, MU_FLAG_PRESS, 1, 1, 1);
+    CHECK(track == 1, "T2 on a synth page picked track %u", track);
+    mu_in_init(&in);
+    track = 4;
+    key(MU_KEY_T1 + 1, MU_FLAG_PRESS, 1, 1, 0);
+    CHECK(track == 5, "T2 on a MIDI page picked track %u", track);
 
     /* FUNC+NO is the stock's temporary reload, not an uncommit; plain NO is the page's */
     mu_in_init(&in);

@@ -1,7 +1,7 @@
 # The models
 
-Each synth track has one generator. Encoder A picks the model and B-H shape it; the ranges and
-defaults are in the [README](README.md#controls).
+Each track has one generator, on the four synth tracks and the four MIDI tracks alike. Encoder A
+picks the model and B-H shape it; the ranges and defaults are in the [README](README.md#controls).
 
 All three read the track's NOTE, ROOT and SCALE, so a line stays in the key you set. Whatever you
 hear can be kept: YES writes the page you are on into the track as ordinary trigs.
@@ -64,9 +64,16 @@ The default seed with SLID 50 and ACNT 60 is a usable line straight away. Raise 
 of slides, or drop GATE to 3 for a sparse one. Slides only work with the sound set up for them;
 the README lists the [settings](README.md#setting-up-the-sound-for-tb3p).
 
+## MIDI tracks
+
+The same models run on M1-M4. A MIDI track has no sound, so an accent is the velocity alone and a
+TB3P slide does not hold the note into the next step; the notes leave on the MIDI track's channel.
+YES writes them into the MIDI track's steps like any other, and the track can drive external gear
+from the Digitone's own clock.
+
 ## More than one track
 
-Every synth track has its own generator, so a project can run four different lines at once. YES and
+Every track has its own generator, so a project can run eight different lines at once. YES and
 NO act on the track and page you are on, which lets you commit one track while the others keep
 generating. Commit a page on one track and answer it on another, or let a TURI line drift over a
 bassline you already fixed.

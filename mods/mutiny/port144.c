@@ -70,7 +70,15 @@ uint32_t mu_port_clock_parity(uint32_t track) {
     return track < SQ_TRACKS ? sq_clock[track].parity : 0u;
 }
 
-int mu_port_synth_track_active(void) { return (uint32_t)fw_active_track <= 3u; }
+int mu_port_active_track(void) {
+    int32_t t = fw_active_track;
+    return t >= 0 && (uint32_t)t < MU_PORT_TRACKS ? (int)t : 0;
+}
+
+/* The track counts are one model: runtime.h names them for the host tests, this port for the
+ * firmware. A drift here is a build error, not a wrong track at runtime. */
+MU_PORT_STATIC_ASSERT(tracks_match, MU_PORT_TRACKS == MU_RT_TRACKS);
+MU_PORT_STATIC_ASSERT(audio_tracks_match, MU_PORT_AUDIO_TRACKS == MU_RT_AUDIO_TRACKS);
 
 int mu_port_overlay_open(const void *brain) {
     return *(const uint32_t *)((const uint8_t *)brain + MU_PORT_BRAIN_VIEW_OFFSET) !=
@@ -108,9 +116,11 @@ int32_t mu_dev_sound_base(struct mu_base out[MU_PORT_TRACKS]) {
     uint32_t t;
     if (!kit)
         return -1;
-    for (t = 0; t < MU_PORT_TRACKS; t++) {
+    for (t = 0; t < MU_PORT_AUDIO_TRACKS; t++) {
         out[t].freq = FW_SOUND_SLOT(kit, t, MU_PORT_SOUND_FREQ_SLOT); /* FLTR FREQ, measured 1.44 */
         out[t].vol = FW_SOUND_SLOT(kit, t, MU_PORT_SOUND_VOL_SLOT);   /* AMP VOL, measured 1.44 */
     }
+    for (t = MU_PORT_AUDIO_TRACKS; t < MU_PORT_TRACKS; t++)
+        out[t].freq = out[t].vol = 0; /* a MIDI track has no sound and locks no accent */
     return 0;
 }

@@ -3,7 +3,7 @@
 Eurorack-style sequencers on the Elektron Digitone mk1.
 
 MUTINY is a custom firmware mod for the Digitone mk1 on OS 1.44. It adds three generative
-sequencers from the modular world to the synth tracks: a Euclidean rhythm, a Turing Machine and a
+sequencers from the modular world to all eight tracks: a Euclidean rhythm, a Turing Machine and a
 TB-303-style acid line. You play them from the encoders, and YES writes what you hear into the
 pattern as ordinary trigs.
 
@@ -25,7 +25,7 @@ On an Elektron, everything you make is in the pattern and comes back when you lo
 play it with one control per function, and YES and NO decide what stays.
 
 MUTINY builds the first idea into the second. Each model is a self-contained module with seven
-controls, plugged into a synth track. Its seed and controls are saved with the project, and when
+controls, plugged into a track. Its seed and controls are saved with the project, and when
 you like what you hear you commit it to the pattern as normal trigs. Each encoder does one thing,
 the change is audible right away, and commit and undo are one key press each. That makes the
 generators repeatable and something you can perform with.
@@ -36,7 +36,8 @@ MUTINY is:
 
 - a mod you build with [Elekloader](https://github.com/elekloader/elekloader) from your own copy
   of Elektron's OS 1.44;
-- three generators (EUCL, TURI, TB3P) on synth tracks T1-T4, one per track;
+- three generators (EUCL, TURI, TB3P) on the synth tracks T1-T4 and the MIDI tracks M1-M4, one per
+  track: on a MIDI track the line goes out to the gear on its channel;
 - a preview you can play and shape without touching your pattern, and an explicit commit: nothing
   is written until you press YES, and NO takes the last commit back.
 
@@ -50,12 +51,12 @@ MUTINY is not:
 
 ## Status
 
-Version 0.2.1, experimental.
+Version 0.3.0, experimental.
 
-- **Hardware:** I tested it for about an hour on my own Digitone mk1 running OS 1.44, going through
-  every feature: the three models, page commits and undo, project save and reload, pattern switches
-  and four tracks generating at once. I found no bugs beyond the [known limits](#known-limits).
-  That covers one unit and one session; yours may behave differently.
+- **Hardware:** upstream 0.2.1 was tested for about an hour on a Digitone mk1 running OS 1.44:
+  the three models, page commits and undo, project save and reload, pattern switches and four
+  tracks generating at once. The MIDI track support added in 0.3.0 has so far only run in the host
+  test suite; it has not been on a unit. Treat the first flash as a test, not a performance.
 - **Software:** the host test suite (C under AddressSanitizer and UndefinedBehaviorSanitizer, plus
   an engine equivalence test) runs in CI. The mod builds and passes Elekloader's lint against the
   stock OS 1.44 file, core-dn1 4.1 and seq-events 0.1. I also ran it in the
@@ -88,10 +89,15 @@ EUCL at STEP 8, HITS 3 is a tresillo; the default STEP 16, HITS 5 is a rotated b
 For an acid line, turn A to TB3P and follow
 [Setting up the sound for TB3P](#setting-up-the-sound-for-tb3p).
 
+For external gear, press MIDI and a track key to select M1-M4, then TRIG PARAMETERS and play the
+same models. The generated notes go out on the MIDI track's channel; see [MIDI tracks](#midi-tracks).
+
 ## Performing with it
 
 Press TRIG PARAMETERS on the stock TRIG page to open MUTINY, and press it again to go back. Opening
-it never writes anything. MIDI tracks are left alone: on a MIDI track the page does not open.
+it never writes anything. It opens on a MIDI track as well: press MIDI plus a track key (or press
+MIDI and then a track key) to reach M1-M4, then TRIG PARAMETERS as usual. The page shows the same
+controls; what the MIDI track does with the line is its own TRIG, NOTE and channel setup.
 
 While a model is on, the track plays the generated line. Turning a control changes the line, not
 your pattern.
@@ -102,6 +108,19 @@ new line, move to page 2 and commit the answer. Pages 3 and 4 can repeat the cal
 Meanwhile the next track keeps generating against the trigs you fixed, so one line holds still
 while another moves. NO undoes the last commit and nothing else.
 
+### MIDI tracks
+
+A MIDI track has no sound and no parameter locks. MUTINY writes its notes, velocities, conditions
+and trigs, so the line leaves on the track's MIDI channel as ordinary sequencer notes. Two things
+are different from a synth track:
+
+- an accent is the velocity alone (there is no FREQ/VOL lock to raise), and
+- a TB3P slide does not hold the note into the next step: the LEN site MUTINY uses is in the synth
+  tracks' fire, so on a MIDI track the note keeps the track's own LEN.
+
+Set the MIDI track's channel, NOTE, ROOT and SCALE as usual. The page and its controls are the same
+on M1-M4 as on T1-T4.
+
 ## Controls
 
 A is always MODEL; three detents move to the next model. B-H are the model's seven
@@ -110,7 +129,7 @@ controls.
 | Key | Action |
 | --- | --- |
 | TRIG PARAMETERS | open the page from the stock TRIG page; press again to go back |
-| Track key 1-4 | select the track and show it on the page |
+| Track key 1-4 | select the track and show it on the page: T1-T4, or M1-M4 with MIDI held |
 | Encoder A | MODEL: OFF, EUCL, TURI, TB3P |
 | Encoder B-H | the model's controls |
 | YES | commit the page the sequencer keys are on |
@@ -191,10 +210,12 @@ YES writes the page you are on, clipped to the track's length. A page past the e
 nothing to write and is refused. Nothing outside that page changes.
 
 - A generated note writes its note and velocity and clears the trig condition.
-- An accent adds a FREQ and VOL lock, based on the sound's current values.
-- Every note gets a PORT lock (on when a slide enters it, off otherwise), and a slid-into note also
-  gets PTIM.
+- On a synth track, an accent adds a FREQ and VOL lock, based on the sound's current values.
+- On a synth track, every note gets a PORT lock (on when a slide enters it, off otherwise), and a
+  slid-into note also gets PTIM.
 - A generated rest removes the note trig and leaves the step's other locks alone.
+- On a MIDI track, only the note, velocity, condition and trig are written; the step's LEN and its
+  lock area are left exactly as they were.
 
 MUTINY builds the whole new track before it writes anything, then reads every byte back. If the
 pattern changed in the meantime the write is refused, and if the readback is wrong the previous
@@ -205,11 +226,14 @@ track yourself after the commit, NO refuses, because restoring would overwrite y
 
 ## Saving
 
-Settings are saved with the project, not with the pattern. They take one 116-byte record (`MUT2`)
-in the project data area that Elekloader's core provides; stock OS 1.44 keeps that area through
-save and load without reading it.
+Settings are saved with the project, not with the pattern. They take one 220-byte record (`MUT2`,
+version 2) in the project data area that Elekloader's core provides; stock OS 1.44 keeps that area
+through save and load without reading it.
 
-- Loading a project brings back each track's model and controls, and TB3P's line exactly.
+- Loading a project brings back each of the eight tracks' model and controls, and TB3P's line
+  exactly.
+- A record written by 0.2.1 (version 1, four tracks) still loads: the synth tracks come back and the
+  MIDI tracks start at MODEL OFF. The next save upgrades the record in place.
 - EUCL and TURI keep their controls and seed but rebuild their line on load, so a TURI line that has
   drifted for a long time can come back slightly different.
 - A project without MUTINY data, or with a damaged record, loads with MODEL OFF on every track and
@@ -227,7 +251,7 @@ with Elektron Transfer, the same way as an official update. You need:
 2. The core `core-dn1` 4.1 for OS 1.44, from Elekloader's mod shop.
 3. `seq-events-0.1-os1.44.elemod` from this project's release. It is Dracyr's work, included
    because it is not in the shop yet.
-4. `mutiny-0.2.1.elemod` from this project's release.
+4. `mutiny-0.3.0.elemod`, built by `make mod` (below) or from this project's release.
 
 Elekloader checks the stock file's hash, the core version and the dependencies. Do not bypass those
 checks.
@@ -259,8 +283,7 @@ make mod ELEKLOADER=/path/to/elekloader \
 ```
 
 `make mod` checks the SHA256 of the stock file and the two mods, then builds, patches and lints. It
-prints the hashes of `mutiny-0.2.1.elemod` and the patched image in `.make-work/mod/out/`. The image
-I tested has SHA256 `2aa55942525cc4959275b7f4846a8761a7ee879a837b44ba06af3d05511f2e64`. Never
+prints the hashes of `mutiny-0.3.0.elemod` and the patched image in `.make-work/mod/out/`. Never
 share the patched image: it contains Elektron's firmware.
 
 The engine in `src/engine/` is portable C with no firmware dependencies. Everything specific to OS
@@ -271,19 +294,23 @@ The engine in `src/engine/` is portable C with no firmware dependencies. Everyth
 | Item | Value |
 | --- | --- |
 | Patch sites | one: six stock bytes at `0x40094688` (the held-step LEN), replaced by a `jsr` |
-| Code and data | 26,004 B |
-| BSS | 69,712 B, mostly the undo copies of the four tracks (45,232 B) and the playback buffers |
-| Project record | 116 B (`MUT2`) |
+| Code and data | about 27,300 B (host build; 0.2.1's was 26,004 B linked) |
+| BSS | about 128,000 B, mostly the undo copies of the eight tracks (90,464 B) and the playback buffers |
+| Project record | 220 B (`MUT2`, version 2) |
 | Stack | 1,052 B at most in the UI tick, 548 B in draw, 40 B in the step fire |
 
-That is about 96 kB of the 1.25 MB the core gives mods. MUTINY and digitables fit in the same
-project data area, with 20 bytes to spare. The firmware's own stack size is not known, so the stack
-figures are what MUTINY adds, not a margin.
+That is about 155 kB of the 1.25 MB the core gives mods. The record uses 228 of the project data
+gap's 480 bytes, so it no longer fits beside digitables' 320-byte record. The firmware's own stack
+size is not known, so the stack figures are what MUTINY adds, not a margin.
 
 ## Known limits
 
 - Settings are per project, not per pattern, and copying a pattern does not copy them.
-- Synth tracks T1-T4 only.
+- MIDI tracks have no sound slots: an accent is the velocity alone, a slide has no portamento, and
+  TB3P's held LEN is not applied (the LEN site is in the synth tracks' fire).
+- The 220-byte record leaves no room beside digitables in the project data gap, so the two no
+  longer coexist: install one or the other. With both, a project save leaves one mod's record out
+  (which one depends on their order), so its settings silently do not come back.
 - Twelve of the 35 scales have no intervals in the OS 1.44 table (PENTATONIC MINOR/MAJOR, BLUES,
   COMBO MINOR, PERSIAN, IWATO, IN-SEN, HIRAJOSHI, PELOG, WHOLE-HALF and HALF-WHOLE DIMINISHED,
   SPANISH). Under those, MUTINY plays chromatically rather than guess.

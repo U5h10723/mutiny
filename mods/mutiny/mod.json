@@ -1,11 +1,11 @@
 {
  "id": "mutiny",
- "version": "0.2.1",
+ "version": "0.3.0",
  "license": "GPL-2.0-or-later",
  "title": "MUTINY (Eurorack-style sequencers)",
  "category": "Sequencer",
  "author": "mbaumannn",
- "description": "Euclidean, Turing Machine and TB-3PO acid sequencers from the Eurorack world on each Digitone mk1 synth track. Play them from the encoders and press YES to write a page into ordinary trigs. Unofficial and experimental: back up your projects first. Settings are saved per project.",
+ "description": "Euclidean, Turing Machine and TB-3PO acid sequencers from the Eurorack world on each Digitone mk1 track: the four synth tracks and the four MIDI tracks, which send the lines to external gear. Play them from the encoders and press YES to write a page into ordinary trigs. Unofficial and experimental: back up your projects first. Settings are saved per project.",
  "device": "digitone-mk1",
  "os": "1.44",
  "sources": [

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* MUTINY for the Digitone mk1 OS 1.44: one generative model per synth track. TRIG PARAMETERS on the
- * TRIG page opens the page; YES commits the page the sequencer keys are on, NO cancels the preview
- * or undoes the last commit. This file is the firmware glue; the engine and runtime are separate.
+/* MUTINY for the Digitone mk1 OS 1.44: one generative model per track, synth or MIDI. TRIG
+ * PARAMETERS on the TRIG page opens the page; YES commits the page the sequencer keys are on, NO
+ * cancels the preview or undoes the last commit. This file is the firmware glue; the engine and
+ * runtime are separate.
  */
 #include "../../src/engine/engine.h"
 #include "../../src/runtime/runtime.h"
@@ -18,7 +19,8 @@
 #include "tick.h"
 #include <stdint.h>
 
-#define TRACKS MU_PORT_TRACKS /* the synth tracks */
+#define TRACKS MU_PORT_TRACKS             /* 0-3 the synth tracks, 4-7 the MIDI tracks */
+#define AUDIO_TRACKS MU_PORT_AUDIO_TRACKS /* the tracks with a sound and parameter locks */
 
 #define SHOW_TICKS 120 /* 4 s at 30 Hz, as a stock page shows a turned knob's value */
 
@@ -162,8 +164,8 @@ void mut_fire_vel(int32_t track, int32_t step, int32_t *vel) {
 int32_t mut_fire_locks(int32_t track, int32_t step, struct sq_lock *out, int32_t room) {
     const struct mu_voice *v;
     int32_t n;
-    if ((uint32_t)track >= TRACKS || (uint32_t)step >= MU_STEPS || room < 1)
-        return 0;
+    if ((uint32_t)track >= AUDIO_TRACKS || (uint32_t)step >= MU_STEPS || room < 1)
+        return 0; /* a MIDI track has no sound slots to lock */
     v = mu_pb_step(&pb, (uint8_t)track, (uint32_t)step);
     if (!v || !v->trig)
         return 0;
@@ -178,8 +180,8 @@ int32_t mut_fire_locks(int32_t track, int32_t step, struct sq_lock *out, int32_t
 /* TB3P's held gate: the LEN from the latched generation, never a control edited since. */
 int32_t mut_on_len(int32_t track, int32_t step, int32_t len, const uint8_t *trk_data) {
     const struct mu_voice *v;
-    if ((uint32_t)track >= TRACKS || (uint32_t)step >= MU_STEPS)
-        return len;
+    if ((uint32_t)track >= AUDIO_TRACKS || (uint32_t)step >= MU_STEPS)
+        return len; /* the LEN site is in the synth tracks' fire only */
     v = mu_pb_step(&pb, (uint8_t)track, (uint32_t)step);
     if (!v || !v->trig || !v->hold)
         return len;
@@ -254,9 +256,14 @@ static int can_no(uint8_t t) { return rt.t[t].preview || rt.t[t].undo; }
 int mut_key(void *brain, void *ev) {
     uint32_t key = mu_port_ev_code(ev), fl = mu_port_ev_flags(ev), act;
     uint8_t *tp;
+    int active = mu_port_active_track();
+    /* The bank the page's track keys pick: the page's own while it is open (the stock stays in a
+     * bank for an ordinary track key), otherwise the stock's active track. */
+    uint8_t midi_page =
+        (uint8_t)((uint32_t)(open_page ? page_track : (uint8_t)active) >= AUDIO_TRACKS);
     brain_pt = brain;
     tp = open_page ? &page_track : &sel_track;
-    act = mu_in_key(&in, key, fl, open_page, tp, (uint8_t)mu_port_synth_track_active(),
+    act = mu_in_key(&in, key, fl, open_page, tp, midi_page,
                     generated_now(open_page ? page_track : sel_track));
     if (act & MU_ACT_SELECT) {
         sel_track = page_track;
@@ -271,7 +278,7 @@ int mut_key(void *brain, void *ev) {
         return 0;
     }
     if (act & MU_ACT_OPEN) {
-        mut_open(brain, ev, sel_track);
+        mut_open(brain, ev, active); /* the track the stock has active, synth or MIDI */
         return consume(key, fl);
     }
     /* the NO press owns its context even though its action comes with the release */
@@ -561,7 +568,8 @@ static int do_commit(uint8_t t, uint8_t page) {
     snap = &pb.buf[t][pb.cur[t]];
     if (!snap->valid || (uint32_t)snap->gen != pb.gen[t])
         return 0;
-    if (!mu_commit_prepare(&dev, &undo[t], snap->step, first, len, &plan, &len_memo[t]))
+    if (!mu_commit_prepare(&dev, &undo[t], snap->step, first, len, t < AUDIO_TRACKS, &plan,
+                           &len_memo[t]))
         return 0;
     if (!mu_commit_apply(&dev, &undo[t], &plan))
         return 0;

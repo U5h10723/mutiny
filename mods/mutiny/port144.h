@@ -16,7 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MU_PORT_TRACKS 4u
+#define MU_PORT_TRACKS 8u       /* 0-3 the synth tracks, 4-7 the MIDI tracks */
+#define MU_PORT_AUDIO_TRACKS 4u /* the synth tracks: a kit sound and parameter locks */
 
 /* The native pattern (one track plus its lock area) */
 /* A track's data, and the eight track blocks that precede the pattern's lock table. */
@@ -122,7 +123,8 @@ int mu_port_playing(void);
 uint32_t mu_port_page(void);
 uint32_t mu_port_clock_last(uint32_t track);
 uint32_t mu_port_clock_parity(uint32_t track);
-int mu_port_synth_track_active(void);
+/* The active track, 0-7: 4-7 while the MIDI tracks are the ones the track keys pick. */
+int mu_port_active_track(void);
 
 /* A stock menu/browser overlay is over the pages. brain: the key dispatcher's object. */
 int mu_port_overlay_open(const void *brain);

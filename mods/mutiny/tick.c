@@ -9,7 +9,7 @@ static void read_bases(struct mu_tick *tick) {
     uint32_t t;
     if (mu_dev_sound_base(tick->base) != 0)
         return; /* no kit: keep the last values rather than invent a base */
-    for (t = 0; t < MU_TICK_TRACKS; t++) {
+    for (t = 0; t < MU_TICK_AUDIO_TRACKS; t++) {
         uint8_t m = tick->rt->t[t].recipe.model;
         uint32_t acnt = m ? tick->rt->t[t].recipe.p[m][m == MU_TURI ? 3 : 4] : 0;
         if (tick->base[t].freq != tick->last_base[t].freq ||

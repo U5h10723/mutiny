@@ -87,6 +87,27 @@ int main(void) {
     CHECK(mu_pb_publish(&pb, 0, &recipe, &key, &base, &acid[0]) == 0, "second publish");
     CHECK(pb.buf[0][0].gen == 4, "second gen %u", pb.buf[0][0].gen);
 
+    /* A MIDI track plays the same notes and velocities, but the sound locks and the held-step LEN
+     * are the synth tracks' alone: its accent is the velocity, and a slide has no PORT/PTIM. */
+    {
+        uint8_t midi = 4; /* the first MIDI track */
+        tb3p_state(100, 80);
+        mu_acid_cache_reset(&acid[1]);
+        CHECK(mu_pb_publish(&pb, midi, &recipe, &key, &base, &acid[1]) >= 0,
+              "a MIDI track did not publish");
+        mu_render(&recipe, &key, table);
+        mu_pb_latch(&pb, midi, 1);
+        for (i = 0; i < MU_STEPS; i++) {
+            const struct mu_voice *v = mu_pb_step(&pb, midi, i);
+            CHECK(v && v->trig == table[i].trig && v->note == table[i].note &&
+                      v->vel == table[i].vel,
+                  "MIDI step %u does not match the render", i);
+            CHECK(v && v->nlock == 0, "MIDI step %u carries %u sound lock(s)", i,
+                  v ? v->nlock : 0);
+            CHECK(v && v->hold == 0, "MIDI step %u holds a LEN", i);
+        }
+    }
+
     /* Latch an accented TB3P step, then change ACNT and SLID without a new generation */
     tb3p_state(100, 80);
     mu_pb_publish(&pb, 1, &recipe, &key, &base, &acid[1]);

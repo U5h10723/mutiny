@@ -45,7 +45,7 @@ int mu_pb_publish(struct mu_playback *pb, uint8_t track, const struct mu_track *
     struct mu_step table[MU_STEPS];
     struct mu_snapshot *s;
     uint8_t next;
-    uint32_t i, acnt, ptim, model = recipe->model;
+    uint32_t i, acnt, ptim, audio = track < MU_PB_AUDIO_TRACKS, model = recipe->model;
     if (track >= MU_PB_TRACKS)
         return -1;
     if (!model) {
@@ -76,9 +76,11 @@ int mu_pb_publish(struct mu_playback *pb, uint8_t track, const struct mu_track *
         v->note = m->note;
         v->vel = m->vel;
         v->slide = m->slide;
-        v->hold = m->hold;
+        v->hold = audio ? m->hold : 0; /* no LEN site on the MIDI tracks' fire */
         v->nlock = 0;
-        if (m->trig) {
+        if (m->trig && audio) {
+            /* A MIDI track has no sound slots: its accent is the velocity alone, and a slide
+             * has no PORT/PTIM to lock. seq-events never asks it for locks. */
             if (m->slide == MU_GLIDE_ON) {
                 v->slot[v->nlock] = SLOT_PTIM;
                 v->value[v->nlock++] = (int16_t)(ptim << 8);

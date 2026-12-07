@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #define MU_TICK_TRACKS MU_RT_TRACKS
+#define MU_TICK_AUDIO_TRACKS MU_RT_AUDIO_TRACKS
 
 /* One track as the sequencer reports it this tick: len 1-64, scale -1 chromatic or the device's
  * scale index (never a guessed scale), master the pattern restart length (0: never). */

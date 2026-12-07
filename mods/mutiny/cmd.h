@@ -12,7 +12,7 @@ struct mu_cmd {
     const void *proj; /* the live project pointer when the command was made: a rule-out guard */
     uint8_t req;      /* 1: a command is waiting for the UI tick */
     uint8_t page;
-    uint8_t track; /* the synth track it belongs to */
+    uint8_t track; /* the track it belongs to, synth or MIDI */
 };
 
 /* A gesture whose press is owned but whose action is decided later. */

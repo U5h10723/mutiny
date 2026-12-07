@@ -24,7 +24,7 @@ static int page_key(uint32_t key) {
 }
 
 uint32_t mu_in_key(struct mu_input *in, uint32_t key, uint32_t flags, uint8_t page_open,
-                   uint8_t *page_track, uint8_t synth_ctx, uint8_t generated) {
+                   uint8_t *page_track, uint8_t midi_page, uint8_t generated) {
     /* A press carries 0x1 (0x8 repeat, 0x2 FUNC, 0x4 double). Measured on OS 1.44, some releases
      * carry no 0x10 at all, so "not a press" is the release; requiring 0x10 would latch the
      * gesture for ever. */
@@ -74,9 +74,10 @@ uint32_t mu_in_key(struct mu_input *in, uint32_t key, uint32_t flags, uint8_t pa
     }
 
     /* A track key selects the track as the stock does, except with FUNC (that is mute). While the
-     * page is open its release also says whether the core's Mod Menu took the hold. */
+     * page is open its release also says whether the core's Mod Menu took the hold. On the MIDI
+     * tracks the same four keys pick tracks 4-7. */
     if (key >= MU_KEY_T1 && key <= MU_KEY_T4) {
-        uint8_t t = (uint8_t)(key - MU_KEY_T1);
+        uint8_t t = (uint8_t)(key - MU_KEY_T1 + (midi_page ? MU_RT_AUDIO_TRACKS : 0));
         if (!press) {
             if (in->track_down == t)
                 in->track_down = 0xff;
@@ -100,9 +101,6 @@ uint32_t mu_in_key(struct mu_input *in, uint32_t key, uint32_t flags, uint8_t pa
             return MU_ACT_CLOSE_PASS;
         return MU_ACT_PASS;
     }
-    if (!synth_ctx)
-        return MU_ACT_PASS; /* a MIDI track never gets a synth page */
-
     if (!page_open) {
         /* repeated ordinary TRIG presses alternate the stock page and MUTINY */
         if (key == MU_KEY_TRIGPAGE && press && !repeat)

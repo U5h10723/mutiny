@@ -130,7 +130,7 @@ int main(void) {
             voice[i].vel = 100;
         }
         CHECK(mu_commit_page(1, 64, &first, &end), "page 2 missing");
-        mu_commit_plan(&plan, &prior, voice, first, end, 0);
+        mu_commit_plan(&plan, &prior, voice, first, end, 1, 0);
         {
             struct mu_native expected;
             struct mu_voice restricted[MU_STEPS];
@@ -138,7 +138,7 @@ int main(void) {
             for (i = 0; i < MU_STEPS; i++)
                 if (i < first || i >= end)
                     memset(&restricted[i], 0, sizeof restricted[i]);
-            mu_commit_plan(&expected, &prior, restricted, first, end, 0);
+            mu_commit_plan(&expected, &prior, restricted, first, end, 1, 0);
             CHECK(memcmp(&plan, &expected, sizeof plan) == 0, "outside voices changed image");
         }
         for (i = 0; i < MU_NATIVE_BYTES; i++) {
@@ -160,6 +160,41 @@ int main(void) {
         }
     }
 
+    /* A MIDI track's commit has notes, velocity, condition and trig, but no LEN and no lock area */
+    {
+        uint32_t i;
+        init_native(&prior);
+        for (i = 0; i < 64; i++)
+            prior.b[TR_LEN + i] = (uint8_t)(30 + i);
+        prior.b[MU_TRACK_BYTES] = 0x12;
+        memset(voice, 0, sizeof voice);
+        for (i = 0; i < 64; i++) {
+            voice[i].trig = (uint8_t)(i != 3);
+            voice[i].note = (uint8_t)(48 + i);
+            voice[i].vel = (uint8_t)(40 + i);
+            voice[i].hold = 1;  /* the synth path would extend LEN */
+            voice[i].nlock = 1; /* the synth path would write a lock */
+            voice[i].slot[0] = 55;
+            voice[i].value[0] = 0x1000;
+        }
+        note(&prior, 3, 60, 90); /* the generated rest must clear this stored note trig */
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 0, 0);
+        for (i = 0; i < 64; i++) {
+            CHECK(plan.b[TR_LEN + i] == prior.b[TR_LEN + i], "MIDI commit wrote LEN at %u", i);
+            if (i < 16 && i != 3) {
+                CHECK(plan.b[TR_NOTES + 8 * i] == voice[i].note, "MIDI note at %u", i);
+                CHECK(plan.b[TR_VEL + i] == voice[i].vel, "MIDI velocity at %u", i);
+                CHECK(plan.b[2 * i + 1] & 1u, "MIDI trig at %u", i);
+                CHECK(plan.b[TR_COND + i] == 0xff, "MIDI condition at %u", i);
+            }
+            if (i == 3)
+                CHECK(!(plan.b[2 * i + 1] & 1u) && plan.b[TR_NOTES + 8 * i] == 0xff,
+                      "MIDI rest kept a note");
+        }
+        CHECK(memcmp(plan.b + MU_TRACK_BYTES, prior.b + MU_TRACK_BYTES, MU_TRACK_LOCKS) == 0,
+              "MIDI commit wrote the lock area");
+    }
+
     memset(voice, 0, sizeof voice);
     init_native(&prior);
 
@@ -172,7 +207,7 @@ int main(void) {
         voice[0].note = 64;
         voice[0].vel = 100;
         CHECK(lock_count(&prior, 0) == 2, "fixture count %u", lock_count(&prior, 0));
-        mu_commit_plan(&plan, &prior, voice, 0, 16, 0);
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 1, 0);
         CHECK(plan.b[TR_NOTES] == 64 && plan.b[TR_VEL] == 100, "the note did not land");
         CHECK(lock_value(&plan, 0, 55) == 0x1200 && lock_value(&plan, 0, 72) == 0x2200,
               "KEEP deleted a manual FREQ/VOL lock");
@@ -191,7 +226,7 @@ int main(void) {
         voice[1].value[0] = 0x3456;
         voice[1].slot[1] = 72;
         voice[1].value[1] = 0x4567;
-        mu_commit_plan(&plan, &prior, voice, 0, 16, 0);
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 1, 0);
         CHECK(lock_value(&plan, 1, 55) == 0x3456 && lock_value(&plan, 1, 72) == 0x4567,
               "the accent's locks did not land");
         CHECK(lock_count(&plan, 1) == 2, "accent count %u", lock_count(&plan, 1));
@@ -213,7 +248,7 @@ int main(void) {
         voice[2].value[1] = 0x4000;
         prior.b[TR_LEN + 2] = 0xff;
         prior.b[0x3c2] = 16; /* the track's LEN */
-        mu_commit_plan(&plan, &prior, voice, 0, 16, 0);
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 1, 0);
         CHECK(lock_value(&plan, 2, 77) == 64 << 8 && lock_value(&plan, 2, 78) == 0x4000,
               "the glide's locks did not land");
         CHECK(plan.b[TR_LEN + 2] != 0xff && plan.b[TR_LEN + 2] > 16, "the held gate kept LEN %u",
@@ -226,7 +261,7 @@ int main(void) {
         note(&prior, 3, 62, 88);
         prior.b[2 * 3 + 1] |= 0x02; /* a lock trig */
         lock(&prior, 3, 18, 0x0abc);
-        mu_commit_plan(&plan, &prior, voice, 0, 16, 0);
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 1, 0);
         CHECK((plan.b[2 * 3 + 1] & 0x01) == 0, "the note trig survived a rest");
         CHECK((plan.b[2 * 3 + 1] & 0x02) != 0, "the lock trig was removed with the note");
         CHECK(plan.b[TR_NOTES + 8 * 3] == 0xff && plan.b[TR_VEL + 3] == 0xff &&
@@ -241,7 +276,7 @@ int main(void) {
         note(&prior, 20, 50, 80);
         lock(&prior, 20, 55, 0x1111);
         prior.b[2 * 20 + 1] |= 0x02;
-        mu_commit_plan(&plan, &prior, voice, 0, 16, 0);
+        mu_commit_plan(&plan, &prior, voice, 0, 16, 1, 0);
         CHECK(plan.b[TR_NOTES + 8 * 20] == 50 && plan.b[TR_VEL + 20] == 80 &&
                   (plan.b[2 * 20 + 1] & 0x03) == 0x03,
               "a step past the length was touched");
@@ -264,8 +299,8 @@ int main(void) {
             voice[i].vel = 100;
         }
         note(&prior, 0, 60, 90);
-        mu_commit_plan(&plan, &prior, voice, 0, 64, 0); /* a whole track: all 64 steps */
-        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, &plan, 0), "prepare failed");
+        mu_commit_plan(&plan, &prior, voice, 0, 64, 1, 0); /* a whole track: all 64 steps */
+        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, 1, &plan, 0), "prepare failed");
         CHECK(mu_commit_apply(&DEV, &c, &plan), "apply failed");
         CHECK(memcmp(dev.data, plan.b, MU_NATIVE_BYTES) == 0, "the device does not hold the plan");
         CHECK(c.valid && c.identity == 0x1234 && c.len == 64, "the undo record is incomplete");
@@ -286,7 +321,7 @@ int main(void) {
         dev.corrupt_at = -1;
         dev.id = 21;
         memcpy(dev.data, prior.b, MU_NATIVE_BYTES);
-        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, &plan, 0), "prepare failed");
+        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, 1, &plan, 0), "prepare failed");
         CHECK(mu_commit_apply(&DEV, &c, &plan), "apply failed");
         dev.data[TR_NOTES + 8] = 0x42; /* a hand edit to a step the commit wrote */
         CHECK(!mu_commit_undo(&DEV, &c), "undo overwrote a native edit");
@@ -303,7 +338,7 @@ int main(void) {
         dev.id = 7;
         memcpy(dev.data, prior.b, MU_NATIVE_BYTES);
         dev.corrupt_at = TR_NOTES + 5;
-        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, &plan, 0), "prepare failed");
+        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, 1, &plan, 0), "prepare failed");
         CHECK(!mu_commit_apply(&DEV, &c, &plan), "a corrupt readback reported success");
         CHECK(memcmp(dev.data, prior.b, MU_NATIVE_BYTES) == 0,
               "the failed write was not rolled back");
@@ -332,7 +367,7 @@ int main(void) {
         dev.corrupt_at = -1;
         dev.id = 11;
         memcpy(dev.data, prior.b, MU_NATIVE_BYTES);
-        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, &plan, 0), "prepare failed");
+        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 64, 1, &plan, 0), "prepare failed");
         CHECK(mu_commit_apply(&DEV, &c, &plan), "apply failed");
         memcpy(keep.b, dev.data, MU_NATIVE_BYTES);
         dev.id = 12;
@@ -354,20 +389,20 @@ int main(void) {
         voice[0].vel = 100;
         voice[0].hold = 1;
         mu_len_memo_init(&memo);
-        mu_commit_plan(&a1, &prior, voice, 0, 16, &memo);
+        mu_commit_plan(&a1, &prior, voice, 0, 16, 1, &memo);
         CHECK(a1.b[0xc0] == 62, "a manual LEN 62 became %u", a1.b[0xc0]);
         /* the default case still extends once, and a second commit does not extend again */
         prior.b[0xc0] = 0xff;
         mu_len_memo_init(&memo);
         mu_len_memo_bind(&memo, 0x0a0a);
-        mu_commit_plan(&a1, &prior, voice, 0, 16, &memo);
+        mu_commit_plan(&a1, &prior, voice, 0, 16, 1, &memo);
         CHECK(a1.b[0xc0] == (uint8_t)mu_held_len(14), "the default LEN became %u", a1.b[0xc0]);
-        mu_commit_plan(&a2, &a1, voice, 0, 16, &memo);
+        mu_commit_plan(&a2, &a1, voice, 0, 16, 1, &memo);
         CHECK(a2.b[0xc0] == a1.b[0xc0], "the second commit compounded LEN %u -> %u", a1.b[0xc0],
               a2.b[0xc0]);
         /* a manual edit after a commit is adopted as the new base */
         a1.b[0xc0] = 20;
-        mu_commit_plan(&a2, &a1, voice, 0, 16, &memo);
+        mu_commit_plan(&a2, &a1, voice, 0, 16, 1, &memo);
         CHECK(a2.b[0xc0] == (uint8_t)mu_held_len(20), "a manual edit after commit was ignored: %u",
               a2.b[0xc0]);
     }
@@ -386,14 +421,14 @@ int main(void) {
         voice[0].hold = 1;
         mu_len_memo_init(&memo);
         mu_len_memo_bind(&memo, 0x1111);
-        mu_commit_plan(&a1, &prior, voice, 0, 16, &memo);
+        mu_commit_plan(&a1, &prior, voice, 0, 16, 1, &memo);
         CHECK(a1.b[0xc0] == (uint8_t)mu_held_len(14), "pattern A's default extension became %u",
               a1.b[0xc0]);
         /* pattern B: a distinct buffer whose step carries a manual LEN equal to A's written byte */
         prior.b[0xc0] = a1.b[0xc0];
         mu_len_memo_bind(&memo, 0x2222);
         CHECK(memo.base[0] == 0xff, "a memo from another pattern kept its entries");
-        mu_commit_plan(&a2, &prior, voice, 0, 16, &memo);
+        mu_commit_plan(&a2, &prior, voice, 0, 16, 1, &memo);
         CHECK(a2.b[0xc0] == (uint8_t)mu_held_len(prior.b[0xc0]),
               "pattern B's manual LEN was read as Mutiny's own: %u, expected %u", a2.b[0xc0],
               (uint8_t)mu_held_len(prior.b[0xc0]));
@@ -401,9 +436,9 @@ int main(void) {
         a2.b[0xc0] = 22;
         mu_len_memo_init(&memo);
         mu_len_memo_bind(&memo, 0x3333);
-        mu_commit_plan(&a1, &prior, voice, 0, 16, &memo);
+        mu_commit_plan(&a1, &prior, voice, 0, 16, 1, &memo);
         mu_len_memo_bind(&memo, 0x3333);
-        mu_commit_plan(&a2, &a1, voice, 0, 16, &memo);
+        mu_commit_plan(&a2, &a1, voice, 0, 16, 1, &memo);
         CHECK(a2.b[0xc0] == a1.b[0xc0], "a same-pattern second commit compounded LEN %u -> %u",
               a1.b[0xc0], a2.b[0xc0]);
         /* prepare binds the memo to the device's verified identity and drops foreign entries */
@@ -415,7 +450,7 @@ int main(void) {
         dev.id = 0x4444;
         dev.corrupt_at = -1;
         DEV.ctx = &dev;
-        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 16, &plan, &memo), "prepare failed");
+        CHECK(mu_commit_prepare(&DEV, &c, voice, 0, 16, 1, &plan, &memo), "prepare failed");
         CHECK(memo.identity == 0x4444 && plan.b[0xc0] == (uint8_t)mu_held_len(22),
               "prepare used a memo from another pattern (id %08x, LEN %u)", memo.identity,
               plan.b[0xc0]);

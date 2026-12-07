@@ -100,7 +100,7 @@ int32_t mu_held_len(int32_t len) {
 }
 
 void mu_commit_plan(struct mu_native *plan, const struct mu_native *prior,
-                    const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len,
+                    const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len, int audio,
                     struct mu_len_memo *memo) {
     uint32_t i, k;
     uint8_t *data = plan->b, *locks = plan->b + MU_TRACK_BYTES;
@@ -121,9 +121,10 @@ void mu_commit_plan(struct mu_native *plan, const struct mu_native *prior,
             data[MU_PORT_TR_VEL + i] = v->vel;
             data[MU_PORT_TR_COND + i] = 0xff;
             *word |= MU_PORT_WORD_TRIG;
-            for (k = 0; k < v->nlock; k++)
-                lk_put(locks, i, v->slot[k], v->value[k]);
-            if (v->hold) {
+            if (audio) /* a MIDI track has no sound slots: never write its lock area */
+                for (k = 0; k < v->nlock; k++)
+                    lk_put(locks, i, v->slot[k], v->value[k]);
+            if (audio && v->hold) {
                 int32_t stored =
                     data[MU_PORT_TR_LEN + i] != 0xff ? (int8_t)data[MU_PORT_TR_LEN + i] : -1;
                 int32_t base = mu_held_base(stored, (int8_t)data[MU_PORT_TR_LEN_OFFSET], i, memo);
@@ -136,7 +137,8 @@ void mu_commit_plan(struct mu_native *plan, const struct mu_native *prior,
             *note = 0xff;
             data[MU_PORT_TR_VEL + i] = 0xff;
             data[MU_PORT_TR_COND + i] = 0xff;
-            data[MU_PORT_TR_LEN + i] = 0xff;
+            if (audio)
+                data[MU_PORT_TR_LEN + i] = 0xff; /* a MIDI track's LEN is not MUTINY's to reset */
             /* the locks stay: a stored lock trig and its locks sound in live playback too */
         }
     }
@@ -180,13 +182,13 @@ static uint32_t digest(const struct mu_native *n) {
 
 int mu_commit_prepare(const struct mu_device *dev, struct mu_commit *c,
                       const struct mu_voice voice[MU_STEPS], uint32_t first, uint32_t len,
-                      struct mu_native *plan, struct mu_len_memo *memo) {
+                      int audio, struct mu_native *plan, struct mu_len_memo *memo) {
     c->valid = 0;
     read_native(dev, &c->prior); /* the complete prior image, before any write */
     c->identity = dev->identity(dev->ctx);
     c->len = (uint16_t)len;
     mu_len_memo_bind(memo, c->identity); /* a memo from another pattern is not evidence */
-    mu_commit_plan(plan, &c->prior, voice, first, len, memo);
+    mu_commit_plan(plan, &c->prior, voice, first, len, audio, memo);
     c->digest = digest(plan);
     return 1;
 }

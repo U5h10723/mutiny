@@ -43,6 +43,17 @@ int main(void) {
     CHECK(mu_port_native_offset(3, last) == MU_PORT_LOCK_BASE + 4u * MU_PORT_TRACK_LOCKS - 1u,
           "the last native byte");
 
+    /* All eight tracks share the 976-byte data layout; 0-3 are the synth, 4-7 the MIDI tracks. */
+    CHECK(MU_PORT_TRACKS == 8u && MU_PORT_AUDIO_TRACKS == 4u, "the track counts");
+    CHECK(mu_port_native_offset(4, 0) == 4u * MU_PORT_TRACK_STRIDE, "the first MIDI track's data");
+    CHECK(mu_port_native_offset(7, 975) == 7u * MU_PORT_TRACK_STRIDE + 975u,
+          "the last MIDI track's last data byte");
+    CHECK(mu_port_native_offset(7, MU_PORT_TRACK_STRIDE) ==
+              MU_PORT_LOCK_BASE + 7u * MU_PORT_TRACK_LOCKS,
+          "the last MIDI track's locks");
+    CHECK(mu_port_native_offset(7, last) == MU_PORT_LOCK_BASE + 8u * MU_PORT_TRACK_LOCKS - 1u,
+          "the last track's last native byte");
+
     /* The measured fields the layout checks bind. */
     CHECK(MU_PORT_TR_LEN_OFFSET == 0x3c2u && MU_PORT_TR_LEN_OFFSET < MU_PORT_TRACK_STRIDE,
           "track LEN offset");

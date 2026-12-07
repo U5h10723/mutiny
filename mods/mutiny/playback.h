@@ -6,10 +6,12 @@
 #define MUTINY_PLAYBACK_H
 
 #include "../../src/engine/engine.h"
+#include "../../src/runtime/runtime.h"
 #include <stddef.h>
 #include <stdint.h>
 
-#define MU_PB_TRACKS 4
+#define MU_PB_TRACKS MU_RT_TRACKS
+#define MU_PB_AUDIO_TRACKS MU_RT_AUDIO_TRACKS
 #define MU_PB_BUFFERS 2
 #define MU_LOCK_MAX 4 /* PTIM, PORT, FREQ, VOL: the most one generated step adds */
 
@@ -60,7 +62,7 @@ int mu_pb_publish(struct mu_playback *pb, uint8_t track, const struct mu_track *
 
 /* Interrupt: the first read of a step latches the generation; later reads reuse it. */
 void mu_pb_latch(struct mu_playback *pb, uint8_t track, int32_t first);
-/* Interrupt: the latched step, or 0 outside the track's audio tracks. */
+/* Interrupt: the latched step, or 0 when the track is not one of the eight or is off. */
 const struct mu_voice *mu_pb_step(struct mu_playback *pb, uint8_t track, uint32_t step);
 /* UI task: stop generated output for a track (MODEL OFF or a commit). */
 void mu_pb_off(struct mu_playback *pb, uint8_t track);
