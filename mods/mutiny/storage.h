@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* MUT2 project record: controls and TB3P seed persist; the source is regenerated on load.
  * Version 2 holds all eight tracks. A version-1 record (four synth tracks) still loads and is
- * rewritten as version 2 on the next save. */
+ * rewritten as version 2 on the next save.
+ *
+ * The core's project data gap is 484 bytes: 'ELKP', 8 bytes of framing a record, then a zero tag.
+ * digitables' TBL1 record takes 320. Version 1 (116 bytes) fitted beside it: 116 + 8 + 320 + 8 + 8
+ * = 460. Version 2's 220 bytes do not; the core silently leaves one record out of a save.
+ *
+ * A compact eight-track record would fit: one packed model/play byte, the active model's seven
+ * controls, the source seed and TB3P's seed, 11 bytes a track, 100 bytes in all (108 with framing,
+ * 436 beside digitables). It cannot also keep the two inactive models' controls, which version 2
+ * does; that is the trade-off, and why the full record is the one this build writes. */
 #ifndef MUTINY_STORAGE_H
 #define MUTINY_STORAGE_H
 

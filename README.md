@@ -311,6 +311,9 @@ size is not known, so the stack figures are what MUTINY adds, not a margin.
 - The 220-byte record leaves no room beside digitables in the project data gap, so the two no
   longer coexist: install one or the other. With both, a project save leaves one mod's record out
   (which one depends on their order), so its settings silently do not come back.
+- A compact record that would fit beside digitables is possible (11 bytes a track, 100 bytes), but
+  it would keep only the active model's controls and drop the other two models' settings when a
+  project loads. The full record is the default; a compact build is not part of this release.
 - Twelve of the 35 scales have no intervals in the OS 1.44 table (PENTATONIC MINOR/MAJOR, BLUES,
   COMBO MINOR, PERSIAN, IWATO, IN-SEN, HIRAJOSHI, PELOG, WHOLE-HALF and HALF-WHOLE DIMINISHED,
   SPANISH). Under those, MUTINY plays chromatically rather than guess.
