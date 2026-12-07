@@ -175,6 +175,11 @@ int main(void) {
     a = key(MU_KEY_TRIG1, MU_FLAG_RELEASE, 0, 1, 1);
     CHECK(in.trig_down == 0 && a == MU_ACT_PASS, "a trig release leaked after the page closed");
 
+    /* MIDI (key 2) is a page key: it closes MUTINY and lets the stock switch banks */
+    mu_in_init(&in);
+    a = key(MU_KEY_MENUS_LO, MU_FLAG_PRESS, 1, 1, 0);
+    CHECK((a & MU_ACT_CLOSE_PASS) && !(a & MU_ACT_TAKE), "MIDI did not hand the page back");
+
     /* a held trig's YES is the stock preview */
     mu_in_init(&in);
     key(MU_KEY_TRIG1, MU_FLAG_PRESS, 1, 1, 1);
