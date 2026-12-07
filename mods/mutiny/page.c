@@ -316,12 +316,13 @@ static void picture(const struct mu_canvas *cv, const struct mu_page_state *st, 
         case 1:
             ruler(cv, cx, cy, st->preview.len, (int32_t)st->pages);
             break;
-        case 2: { /* the ring shows the effective count, never the stored dead zone */
-            uint32_t i, shown = 0, cells = st->preview.cells;
-            for (i = 0; i < cells; i++)
-                shown += st->preview.gates >> i & 1u;
-            ring(cv, cx, cy, cells, st->preview.gates, -1);
-            small_num(cv, cx, cy - 2, (int32_t)shown);
+        case 2: { /* the number is HITS as it plays: the stored value, capped at the loop */
+            uint32_t len = st->preview.len ? st->preview.len : 1;
+            uint32_t hits = (uint32_t)v;
+            if (hits > len)
+                hits = len;
+            ring(cv, cx, cy, st->preview.cells, st->preview.gates, -1);
+            small_num(cv, cx, cy - 2, (int32_t)hits);
             break;
         }
         case 3:
